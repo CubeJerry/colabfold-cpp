@@ -70,7 +70,9 @@ static void testMultiBlockAtomSite() {
   assert(atoms[0].resName == "ALA" && atoms[1].resName == "GLY");
 }
 
-static void testRankAfterFiltering() {
+// templateIndices into a file that lists no sequence count every residue it lists, as AlphaFold 3 does: its own reader
+// gives this chain the sequence XAGX, and its template features put ACE at index 0 and ALA at index 1
+static void testRankCountsCaps() {
   const std::string capped =
       "data_capped\n"
       "loop_\n"
@@ -91,10 +93,10 @@ static void testRankAfterFiltering() {
       "HETATM C NME A 1 A 3 4 3 0 0\n";
   const auto s = residuesFromCif(capped, nullptr);
   assert(s.sequence == "AG");
-  assert(s.counted == 2);
+  assert(s.counted == 4);
   assert(s.residues.size() == 2);
-  assert(s.residues[0].labelSeq == 1 && s.residues[1].labelSeq == 2);
-  std::vector<std::pair<int, int>> map = {{0, 0}, {1, 1}};
+  assert(s.residues[0].labelSeq == 2 && s.residues[1].labelSeq == 3);
+  std::vector<std::pair<int, int>> map = {{0, 1}, {1, 2}};
   BuildOptions o;
   o.text = capped;
   o.query = "AG";
@@ -122,8 +124,8 @@ static void testRankAfterFiltering() {
       "ATOM CA GLY A 1 A 2 2 2 0 0\n";
   const auto s2 = residuesFromCif(badCoord, nullptr);
   assert(s2.sequence == "G");
-  assert(s2.counted == 1);
-  assert(s2.residues.size() == 1 && s2.residues[0].labelSeq == 1);
+  assert(s2.counted == 2);
+  assert(s2.residues.size() == 1 && s2.residues[0].labelSeq == 2);
 }
 
 static void testQuotedPrimesAndTerminators() {
@@ -280,7 +282,7 @@ static void testSparseEmittersBitExact() {
 
 int main() {
   testMultiBlockAtomSite();
-  testRankAfterFiltering();
+  testRankCountsCaps();
   testQuotedPrimesAndTerminators();
   testNumericAndAltLocParity();
   testSparseEmittersBitExact();

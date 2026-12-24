@@ -454,6 +454,12 @@ inline TemplateStructure residuesFromCif(const std::string& text, const std::str
   std::vector<CifAtom> atoms;
   auto labelled = [](const CifAtom& a) { return std::isfinite(a.labelSeq) && std::floor(a.labelSeq) == a.labelSeq; };
   std::vector<CifAtom> parsed = parseCifAtoms(text);
+  // (AF3 counts unresolved residues only where the file lists its sequence; otherwise a chain's i-th residue is its number i.
+  // Every residue the file lists counts, before the filter below: AlphaFold 3 reads an ACE cap as the chain's residue 0, 'X')
+  std::map<std::string, std::map<std::string, int>> rank;
+  if (text.find("_entity_poly_seq.") == std::string::npos && text.find("_pdbx_poly_seq_scheme.") == std::string::npos)
+    for (auto& a : parsed)
+      if (labelled(a)) { auto& r = rank[a.chain]; a.labelSeq = r.emplace(a.key, (int)r.size() + 1).first->second; }
   // (an atom at occupancy 0 is still an atom of the template, as AlphaFold 3 has it: its template atom mask is 1 for every
   // atom present and occupancy is only recorded beside it (structure.py to_res_arrays). Occupancy only chooses between
   // alternate locations below. colabfold-cpp#3: a template whose atoms were all 0.00 aborted the whole job.)
@@ -463,12 +469,6 @@ inline TemplateStructure residuesFromCif(const std::string& text, const std::str
         && std::isfinite(a.x) && std::isfinite(a.y) && std::isfinite(a.z)
         && std::isfinite((float)a.x) && std::isfinite((float)a.y) && std::isfinite((float)a.z))
       atoms.push_back(std::move(a));
-  // (AF3 counts unresolved residues only where the file lists its sequence; otherwise a chain's i-th residue is its number i)
-  // Rank after filtering so dropped HETATM caps (e.g. ACE/NME) and non-finite atoms do not shift templateIndices.
-  std::map<std::string, std::map<std::string, int>> rank;
-  if (text.find("_entity_poly_seq.") == std::string::npos && text.find("_pdbx_poly_seq_scheme.") == std::string::npos)
-    for (auto& a : atoms)
-      if (labelled(a)) { auto& r = rank[a.chain]; a.labelSeq = r.emplace(a.key, (int)r.size() + 1).first->second; }
   TemplateStructure s;
   bool hasWanted = chain != nullptr || !atoms.empty();
   std::string wanted = chain ? *chain : (atoms.empty() ? "" : atoms[0].chain);
