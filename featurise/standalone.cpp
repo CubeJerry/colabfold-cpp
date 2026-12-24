@@ -672,9 +672,7 @@ static std::atomic<bool> BATCH_REPORTED{false};
 static constexpr size_t BATCH_AHEAD = 8;
 static bool removeBatchDir(const std::string& dir) {
   const std::string parent = dir.substr(0, dir.rfind('/'));
-  if (system(("rm -rf " + search::shellQuote(parent)).c_str()) == 0 && !fetch::exists(parent)) return true;
-  fprintf(stderr, "cannot remove %s\n", parent.c_str());
-  return false;
+  return system(("rm -rf " + search::shellQuote(parent)).c_str()) == 0 && !fetch::exists(parent);
 }
 static const std::set<std::string>& readsInput(const std::string& port);
 
@@ -801,7 +799,7 @@ static int servedBatch(Run& run, const PortSpec& p, const std::vector<std::strin
       fprintf(stderr, "Error: the fold stopped before every line of the batch was folded\n");
       fflush(stdout); fflush(stderr); _exit(1);
     }
-    for (auto& d : BATCH_DIRS) if (!d.empty()) removeBatchDir(d);
+    for (auto& d : BATCH_DIRS) if (!d.empty() && !removeBatchDir(d)) fprintf(stderr, "cannot remove %s\n", d.c_str());
     if (BATCH_FAILED) { fflush(stdout); fflush(stderr); _exit(1); }
   });
   const std::string model = run.model;
@@ -826,6 +824,7 @@ static int servedBatch(Run& run, const PortSpec& p, const std::vector<std::strin
       auto release = [&](size_t k) {
         const std::string dir = dirOf(k);
         const bool gone = dir.empty() || removeBatchDir(dir);      // (else the exit tries it again)
+        if (!gone) { fprintf(console, "warning (line %d): cannot remove %s yet\n", lines[k].number, dir.c_str()); fflush(console); }
         { std::lock_guard<std::mutex> g(lock); if (gone) BATCH_DIRS[k].clear(); reported = k + 1; }
         freed.notify_one();
       };

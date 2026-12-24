@@ -392,7 +392,7 @@ inline Bioemu2Export exportBioemu2(const Args& args) {
       if (paths.size() != proteins.size())
         throw std::runtime_error(std::to_string(paths.size()) + " alignments for " + std::to_string(proteins.size())
                                  + " protein chain(s): name one a chain, or one merged");
-      for (auto& p : paths) texts.push_back(readFile(p));
+      for (auto& p : paths) texts.push_back(readAlignment(p));
     }
     return true;
   };

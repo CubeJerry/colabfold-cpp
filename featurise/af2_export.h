@@ -448,7 +448,7 @@ inline Af2Export exportAf2(const Args& args) {
         throw std::runtime_error(std::to_string(paths.size()) + " alignments for " + std::to_string(chains.size()) + " chains");
       auto pairedPaths = splitOn(args.option("paired-a3m"), ',');
       std::vector<std::string> paired, chainA3ms;
-      for (size_t i = 0; i < chains.size(); ++i) paired.push_back(i < pairedPaths.size() && !pairedPaths[i].empty() ? readFile(pairedPaths[i]) : "");
+      for (size_t i = 0; i < chains.size(); ++i) paired.push_back(i < pairedPaths.size() && !pairedPaths[i].empty() ? readAlignment(pairedPaths[i]) : "");
       for (auto& p : paths) chainA3ms.push_back(readAlignment(p));
       bool any = false;
       for (size_t i = 0; i < chains.size(); ++i) {
