@@ -221,13 +221,24 @@ inline std::string_view trimView(std::string_view s) {
   while (b > a && std::isspace((unsigned char)s[b - 1])) --b;
   return s.substr(a, b - a);
 }
-inline std::string_view nextLine(std::string_view text, size_t& pos) {
+inline std::string_view nextRawLine(std::string_view text, size_t& pos) {
   const size_t n = text.size();
   size_t e = text.find('\n', pos);
   if (e == std::string_view::npos) e = n;
   std::string_view line = text.substr(pos, e - pos);
   pos = e < n ? e + 1 : n + 1;
-  return trimView(line);
+  return line;
+}
+inline std::string_view nextLine(std::string_view text, size_t& pos) {
+  return trimView(nextRawLine(text, pos));
+}
+// Advance past a CIF 1.1 semicolon-delimited text field (§17-18) whose opening column-1 ';' line was just consumed.
+inline void skipTextField(std::string_view text, size_t& pos) {
+  const size_t n = text.size();
+  while (pos <= n) {
+    std::string_view raw = nextRawLine(text, pos);
+    if (!raw.empty() && raw[0] == ';') break;
+  }
 }
 // The data_ block containing the first _atom_site loop (or all of text when there is no data_ header).
 inline std::string_view firstAtomSiteBlock(std::string_view text) {
@@ -237,7 +248,9 @@ inline std::string_view firstAtomSiteBlock(std::string_view text) {
   bool foundAtomSite = false;
   while (pos <= n) {
     const size_t lineStart = pos;
-    std::string_view line = nextLine(text, pos);
+    std::string_view raw = nextRawLine(text, pos);
+    if (!raw.empty() && raw[0] == ';') { skipTextField(text, pos); continue; }
+    std::string_view line = trimView(raw);
     if (ciStartsWith(line, "data_")) {
       if (foundAtomSite) return text.substr(blockStart, lineStart - blockStart);
       blockStart = lineStart;
@@ -247,7 +260,9 @@ inline std::string_view firstAtomSiteBlock(std::string_view text) {
     bool firstCol = true;
     while (pos <= n) {
       const size_t saved = pos;
-      std::string_view h = nextLine(text, pos);
+      std::string_view hr = nextRawLine(text, pos);
+      if (!hr.empty() && hr[0] == ';') { pos = saved; break; }
+      std::string_view h = trimView(hr);
       if (h.empty() || h[0] != '_') { pos = saved; break; }
       if (firstCol) {
         firstCol = false;
@@ -344,12 +359,16 @@ inline std::vector<CifAtom> parseCifAtoms(const std::string& text) {
   std::vector<std::string_view> row;
   row.reserve(32);
   while (pos <= n) {
-    std::string_view t = cif_detail::nextLine(text, pos);
+    std::string_view raw = cif_detail::nextRawLine(text, pos);
+    if (!raw.empty() && raw[0] == ';') { cif_detail::skipTextField(text, pos); continue; }
+    std::string_view t = cif_detail::trimView(raw);
     if (!cif_detail::ciEq(t, "loop_")) continue;
     std::vector<std::string_view> columns;
     while (pos <= n) {
       size_t saved = pos;
-      std::string_view h = cif_detail::nextLine(text, pos);
+      std::string_view hr = cif_detail::nextRawLine(text, pos);
+      if (!hr.empty() && hr[0] == ';') { pos = saved; break; }
+      std::string_view h = cif_detail::trimView(hr);
       if (h.empty() || h[0] != '_') { pos = saved; break; }
       size_t sp = 0;
       while (sp < h.size() && !std::isspace((unsigned char)h[sp])) ++sp;
@@ -444,12 +463,16 @@ inline std::map<std::string, std::vector<std::pair<int, std::string>>> parseCifP
   std::vector<std::string_view> row;
   row.reserve(8);
   while (pos <= n) {
-    std::string_view t = cif_detail::nextLine(text, pos);
+    std::string_view raw = cif_detail::nextRawLine(text, pos);
+    if (!raw.empty() && raw[0] == ';') { cif_detail::skipTextField(text, pos); continue; }
+    std::string_view t = cif_detail::trimView(raw);
     if (!cif_detail::ciEq(t, "loop_")) continue;
     std::vector<std::string_view> columns;
     while (pos <= n) {
       size_t saved = pos;
-      std::string_view h = cif_detail::nextLine(text, pos);
+      std::string_view hr = cif_detail::nextRawLine(text, pos);
+      if (!hr.empty() && hr[0] == ';') { pos = saved; break; }
+      std::string_view h = cif_detail::trimView(hr);
       if (h.empty() || h[0] != '_') { pos = saved; break; }
       size_t sp = 0;
       while (sp < h.size() && !std::isspace((unsigned char)h[sp])) ++sp;

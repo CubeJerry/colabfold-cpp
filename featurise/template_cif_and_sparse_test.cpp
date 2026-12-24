@@ -125,6 +125,30 @@ static void testPolySeqScopedToAtomSiteBlock() {
   assert(after.residues.size() == 3);
   assert(after.residues[0].labelSeq == 1 && after.residues[1].labelSeq == 2 && after.residues[2].labelSeq == 3);
 
+  // A line starting with data_ or loop_ inside a column-1 ';' text field (CIF 1.1 §17-18) must not split the block.
+  const std::string textFieldDecoy =
+      "_struct.title\n"
+      ";Example\n"
+      "data_decoy\n"
+      "loop_\n"
+      "_atom_site.group_PDB\n"
+      ";\n";
+  const auto afterDecoy = residuesFromCif("data_same\n" + atomSite + textFieldDecoy + polySeq, nullptr, policy);
+  assert(afterDecoy.counted == 0 && afterDecoy.sequence == "AGS");
+  assert(afterDecoy.residues.size() == 3);
+  assert(afterDecoy.residues[0].labelSeq == 1 && afterDecoy.residues[1].labelSeq == 2 && afterDecoy.residues[2].labelSeq == 3);
+
+  // A decoy _atom_site loop inside a ';' text field before the real _atom_site loop is skipped by all scans.
+  const auto beforeDecoy = residuesFromCif("data_same\n" + textFieldDecoy + atomSite + polySeq, nullptr, policy);
+  assert(beforeDecoy.counted == 0 && beforeDecoy.sequence == "AGS");
+  assert(beforeDecoy.residues.size() == 3);
+
+  // An indented ';' is not a CIF text-field delimiter; a following real data_second block still ends the first block.
+  const auto indentedSemi = residuesFromCif(
+      firstOnly + "_struct.note\n  ;not_a_text_field\ndata_second\n" + polySeq, nullptr, policy);
+  assert(indentedSemi.counted == 2 && indentedSemi.sequence == "AG");
+  assert(indentedSemi.residues.size() == 2);
+
   // Blockless mmCIF (no data_ header) still sees _entity_poly_seq.
   const auto blockless = residuesFromCif(polySeq + atomSite, nullptr, policy);
   assert(blockless.counted == 0 && blockless.sequence == "AGS");
