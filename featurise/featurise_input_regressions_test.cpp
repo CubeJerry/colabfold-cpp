@@ -110,12 +110,12 @@ int main() {
   {
     const std::string blocks[2] = {"#4,4\t1,1\n>101\t102\nAAAACCCC\n>a\ta\nDDDDEEEE\n>b\tb\nDDDDFFFF\n>c\tc\nGGGGHHHH\n",
         "#4,4\t1,1\n>101\t102\nAAAACCCC\n>a\ta\nDDDDEEEE\n>101\nAAAA----\n>d\nKKKK----\n>102\n----CCCC\n>e\n----LLLL\n"};
-    for (const std::string& unix : blocks) {
+    for (const std::string& lfText : blocks) {
       std::string windows;
-      for (char c : unix) { if (c == '\n') windows += '\r'; windows += c; }
+      for (char c : lfText) { if (c == '\n') windows += '\r'; windows += c; }
       for (const char* family : {"openbind0", "boltz2"}) {
         std::vector<std::vector<int>> packed;
-        for (const std::string& text : {unix, windows})
+        for (const std::string& text : {lfText, windows})
           packed.push_back(values<int>(exportAf3(Args(Flags{"--sequence=AAAA:CCCC", "--a3m=" + write("ends.a3m", text),
               std::string("--family=") + family, "--no-weights"})).entries, "batch.msaPacked"));
         assert(!packed[0].empty() && packed[0] == packed[1]);
