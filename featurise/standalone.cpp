@@ -670,8 +670,11 @@ static std::atomic<bool> BATCH_REPORTED{false};
 // The lines whose features stand at one time: a line's are deleted once it is reported, and the featuriser stays no further ahead than
 // this (a screen of thousands filled /dev/shm, some 10 MB a line)
 static constexpr size_t BATCH_AHEAD = 8;
-static void removeBatchDir(const std::string& dir) {
-  if (system(("rm -rf " + search::shellQuote(dir.substr(0, dir.rfind('/')))).c_str())) {}
+static bool removeBatchDir(const std::string& dir) {
+  const std::string parent = dir.substr(0, dir.rfind('/'));
+  if (system(("rm -rf " + search::shellQuote(parent)).c_str()) == 0 && !fetch::exists(parent)) return true;
+  fprintf(stderr, "cannot remove %s\n", parent.c_str());
+  return false;
 }
 static const std::set<std::string>& readsInput(const std::string& port);
 
@@ -806,7 +809,8 @@ static int servedBatch(Run& run, const PortSpec& p, const std::vector<std::strin
   std::thread([lines, extra, serve, console, model, spec] {
     const PortSpec& p = *spec;
     std::thread reporter;
-    std::mutex lock; std::condition_variable freed; size_t reported = 0;      // (lock: BATCH_DIRS and reported)
+    std::mutex lock; std::condition_variable freed; size_t reported = 0;      // (lock: BATCH_DIRS, reported and skipped)
+    std::vector<char> skipped(lines.size(), 0);      // (a line whose featurisation failed: no file marks it, which a full disk would refuse)
     // (a job the server never sees would leave the reporter, or the server itself, waiting for ever)
     auto hand = [console](const std::string& base, const std::string& text) {
       try {
@@ -820,18 +824,17 @@ static int servedBatch(Run& run, const PortSpec& p, const std::vector<std::strin
     reporter = std::thread([&] {
       auto dirOf = [&](size_t k) { std::lock_guard<std::mutex> g(lock); return BATCH_DIRS[k]; };
       auto release = [&](size_t k) {
-        if (const std::string dir = dirOf(k); !dir.empty()) removeBatchDir(dir);
-        { std::lock_guard<std::mutex> g(lock); BATCH_DIRS[k].clear(); reported = k + 1; }
+        const std::string dir = dirOf(k);
+        const bool gone = dir.empty() || removeBatchDir(dir);      // (else the exit tries it again)
+        { std::lock_guard<std::mutex> g(lock); if (gone) BATCH_DIRS[k].clear(); reported = k + 1; }
         freed.notify_one();
       };
       for (size_t k = 0; k < lines.size(); ++k) {
         const std::string base = jobPath(k);
         // (a line never handed - its featurisation failed - has no job: the next one is waited for instead)
-        while (!fetch::exists(base + ".done")) {
-          if (fetch::exists(base + ".skipped")) break;
-          usleep(2000);
-        }
-        if (fetch::exists(base + ".skipped")) { unlink((base + ".skipped").c_str()); release(k); continue; }
+        auto isSkipped = [&] { std::lock_guard<std::mutex> g(lock); return skipped[k] != 0; };
+        while (!fetch::exists(base + ".done") && !isSkipped()) usleep(2000);
+        if (isSkipped()) { release(k); continue; }
         if (fetch::exists(base + ".log")) fputs(readFile(base + ".log").c_str(), console);
         const int code = atoi(readFile(base + ".done").c_str());
         if (code != 0) { fprintf(console, "Error (line %d, %s): the fold exited %d\n", lines[k].number, lines[k].out.c_str(), code); ++BATCH_FAILED; }
@@ -865,7 +868,7 @@ static int servedBatch(Run& run, const PortSpec& p, const std::vector<std::strin
       } catch (const std::exception& e) {
         fprintf(console, "Error (line %d, %s): %s\n", lines[k].number, lines[k].out.c_str(), e.what()); fflush(console);
         ++BATCH_FAILED;
-        writeText(base + ".skipped", "");
+        { std::lock_guard<std::mutex> g(lock); skipped[k] = 1; }
         continue;
       }
       std::string text = dir + "\n--out=" + lines[k].out + "\n";

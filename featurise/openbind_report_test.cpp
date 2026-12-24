@@ -39,6 +39,12 @@ int main() {
       check(!splitColabFoldA3m(u, p, chains) && u[0] == text && p.empty(), "another file is left alone");
     }
   }
+  { // a file saved on Windows reads as its twin
+    const std::string path = "/tmp/openbind_report_" + std::to_string(getpid()) + ".a3m";
+    auto read = [&](const std::string& text) { std::ofstream(path, std::ios::binary) << text; const auto s = readAlignment(path); std::remove(path.c_str()); return s; };
+    check(read("#4,4\t1,1\r\n>101\t102\r\nAAAACCCC\r\n>101\r\nAAAA----\r\n") == "#4,4\t1,1\n>101\t102\nAAAACCCC\n>101\nAAAA----\n", "Windows line ends");
+    check(read("\r\n") == "\n" && read("") == "" && read("a\rb\n") == "a\rb\n" && read(">q\nAC") == ">q\nAC" && read("A\r\nB") == "A\nB", "other line ends stay");
+  }
   // a chain that the job does not name takes no named chain's id
   check(outputChainLabel(2, {"B"}) == "C" && outputChainLabel(1, {"B"}) == "B" && outputChainLabel(3, {"B"}) == "D", "a ligand beside B");
   check(outputChainLabel(3, {"A", "D"}) == "C" && outputChainLabel(4, {"A", "D"}) == "E", "a ligand passes a later id");
