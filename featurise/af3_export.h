@@ -757,6 +757,7 @@ inline Af3Export exportAf3(const Args& args) {
   const std::vector<std::string> allChains = splitNonEmpty(sequence, ':');
   const auto ligandCodes = splitNonEmpty(args.option("ligands"), ',');
   const auto ligandSmiles = splitNonEmpty(args.option("smiles"), '|');
+  appendChainIds(out.chainIds, ligandCodes.size() + ligandSmiles.size());   // (after the job's own chains, as they are built)
   // Resolve the binder before search or chemistry, in the order we build the chains below. Both passes
   // standardise exactly this ligand, and the second uses the same output asym for the crop and mask.
   const std::string secondBinder = args.option("affinity-binder");
