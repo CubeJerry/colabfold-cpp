@@ -1,5 +1,6 @@
 // Shared atom records and mmCIF output for native folding backends.
 #pragma once
+#include <algorithm>
 #include <cerrno>
 #include <cmath>
 #include <cstdio>
@@ -63,12 +64,21 @@ inline void loadChainNames(const std::string& dir) {
   for (std::string line; std::getline(in, line);) if (!line.empty()) chainNames().push_back(line);
 }
 // A chain's label from its asymId (1-based): the input's id, else A ... Z, AA, AB ... - the confidence
-// files' and AF3's
+// files' and AF3's. A chain the job does not name (--ligands adds one) takes its place's letter, or the next that no named chain has:
+// a ligand on a job whose protein is B was written as B's residue
 inline std::string outputChainLabel(int asym, const std::vector<std::string>& names) {
-  if (asym >= 1 && asym <= (int)names.size()) return names[asym - 1];
-  std::string s;
-  for (int at = asym - 1; at >= 0; at = at / 26 - 1) s.insert(s.begin(), (char)('A' + at % 26));
-  return s;
+  const int named = (int)names.size();
+  if (asym >= 1 && asym <= named) return names[asym - 1];
+  auto letters = [](int place) {
+    std::string s;
+    for (int at = place - 1; at >= 0; at = at / 26 - 1) s.insert(s.begin(), (char)('A' + at % 26));
+    return s;
+  };
+  if (!named) return letters(asym);
+  int place = named;
+  for (int k = named; k < asym; ++k)
+    do ++place; while (std::find(names.begin(), names.end(), letters(place)) != names.end());
+  return letters(place);
 }
 inline std::string chainLabel(int asym) { return outputChainLabel(asym, chainNames()); }
 inline const std::map<std::string, char>& aminoAcids() {

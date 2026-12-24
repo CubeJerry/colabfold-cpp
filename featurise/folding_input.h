@@ -423,7 +423,40 @@ inline void validateAtomIdentities(const rfd4p::cif::AtomSite& atoms, const Comp
   }
 }
 
-inline Prepared structural(const Block& block, const Json& control, const Args& args, const fs::path& path) {
+// `block` without its crystal waters (and the contacts that name one): AlphaFold 3 reads none from a structure, and an RCSB file's folded as
+// a ligand of many tokens. A water that is wanted is a ligand of the job's own (ccdCodes HOH). A file with atom-index annotations is left whole
+inline Block withoutWaters(Block block) {
+  auto site = block.find("atom_site");
+  if (site == block.end() || !site->second.count("label_comp_id")) return block;
+  for (const auto& [name, cols] : block) if (cols.count("idx0")) return block;
+  auto water = [](const std::string& c) { return c == "HOH" || c == "DOD" || c == "WAT"; };
+  auto drop = [](auto& table, const std::vector<char>& gone) {
+    for (auto& [key, values] : table) {
+      size_t kept = 0;
+      for (size_t i = 0; i < values.size(); ++i) if (!gone[i]) { if (kept != i) values[kept] = std::move(values[i]); ++kept; }
+      values.resize(kept);
+    }
+  };
+  const auto& codes = site->second.at("label_comp_id");
+  std::vector<char> gone(codes.size());
+  size_t waters = 0;
+  for (size_t i = 0; i < codes.size(); ++i) waters += gone[i] = water(codes[i]);
+  if (!waters || waters == codes.size()) return block;
+  drop(site->second, gone);
+  auto conn = block.find("struct_conn");
+  if (conn != block.end() && conn->second.count("ptnr1_label_comp_id") && conn->second.count("ptnr2_label_comp_id")) {
+    const auto &a = conn->second.at("ptnr1_label_comp_id"), &b = conn->second.at("ptnr2_label_comp_id");
+    std::vector<char> to(a.size());
+    for (size_t i = 0; i < a.size(); ++i) to[i] = water(a[i]) || water(b[i]);
+    drop(conn->second, to);
+    if (conn->second.begin()->second.empty()) block.erase(conn);
+  }
+  fprintf(stderr, "job: %zu water atoms of the structure are left out\n", waters);
+  return block;
+}
+
+inline Prepared structural(const Block& given, const Json& control, const Args& args, const fs::path& path) {
+  const Block block = withoutWaters(given);
   if (block.count("folding_residue_aliases"))
     throw std::runtime_error("Native folding cannot consume JAX-prepared residue aliases; use the original CIF");
   Prepared out; out.source = block;

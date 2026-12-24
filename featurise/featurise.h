@@ -1138,6 +1138,9 @@ inline Batch featuriseProtein(const std::string& sequence, const FeaturiseOption
       throw std::runtime_error("RoseTTAFold3 cannot encode annotated link between two standard residue tokens (" + where + ")");
     bool added;
     if (fl && tl) added = false;
+    // (OpenBind-0 bonds atomised tokens alone, as OpenFold3 does. A residue bound to a metal stays one token, and with that bond on it
+    // the fold drew all its atoms onto one point)
+    else if ((fl || tl) && o.atomizedBackboneBonds == 2 && !isAtomizedPolymerEnd(fl ? t : f, true)) continue;
     else if (fl || tl) added = o.declaredPolymerBonds != 0 && isModifiedEnd(fl ? t : f);   // (AF3's own; a rule adds it both ways)
     else if (o.annotatedPolymerBonds && i < o.topologyCovalentBonds.size() && o.topologyCovalentBonds[i] &&
              (f.asym != t.asym || f.residue != t.residue) && from != to &&

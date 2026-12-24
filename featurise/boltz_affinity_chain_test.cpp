@@ -143,10 +143,13 @@ int main() {
   check({job, smiles}, "C", 3, {0, 1, 0});
   check({job, smiles}, "B", 2, {0, 0, -1});
   writeJob(x + c);
-  reject({job, smiles}, "C", "ambiguous binder chain C");
+  // (C is the job's own ligand alone: the added one takes the next id that the job does not use)
+  check({job, smiles}, "C", 2, {0, 0, -1});
+  check({job, smiles}, "D", 3, {0, -1, 0});
   reject({job, smiles}, "B", "unknown binder chain B");
   writeJob(R"({"protein":{"id":"B","sequence":"AG"}})");
-  reject({job, smiles}, "B", "ambiguous binder chain B");
+  reject({job, smiles}, "B", "chain B is a polymer");
+  check({job, smiles}, "C", 2, {0, 0});
 
   // An unnamed job ligand gets the first unused id, then CLI CCD and SMILES chains are positional.
   writeJob(x + R"(,{"ligand":{"smiles":"CC(=O)[O-]"}})");

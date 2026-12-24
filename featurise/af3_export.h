@@ -580,16 +580,20 @@ inline std::string a3mQuery(const std::string& text) { return parseA3m(text.subs
 // gaps) as that block and one alignment a chain. False, and nothing changed, for any other file
 inline bool splitColabFoldA3m(std::vector<std::string>& unpaired, std::vector<std::string>& paired, const std::vector<std::string>& proteins) {
   const std::string& text = unpaired[0];
-  const size_t header = text.find_first_not_of("#0123456789,\t"), at = text.find("\n>101\n");
-  if (at == std::string::npos || text[0] != '#' || text.find("\n>101\t102") != header) return false;
+  if (text.empty() || text[0] != '#') return false;
+  const size_t header = text.find_first_not_of("#0123456789,\t");
+  if (header == std::string::npos || text.find("\n>101\t102") != header) return false;
+  // (paired rows alone, no chain's own: left whole, each chain's copies among them were dropped apart and the rows after them mispaired)
+  const size_t at = std::min(text.find("\n>101\n"), text.size());
   const std::string query = a3mQuery(text);
   std::vector<int> lengths, ids;      // the chains that it covers (not the header's lengths, which a trimmed file may keep)
   for (size_t c = 0, columns = 0; c < proteins.size() && columns < query.size(); ++c) {
     lengths.push_back((int)proteins[c].size()); ids.push_back((int)c + 1);
     columns += proteins[c].size();
   }
-  paired = {text.substr(0, at + 1)};
-  unpaired = chaiSplitMerged(">query\n" + query + text.substr(at), lengths, ids);
+  paired = {text.substr(0, std::min(at + 1, text.size()))};
+  if (at == text.size()) unpaired.clear();      // (as --paired-a3m alone: a query row for each chain would be its profile)
+  else unpaired = chaiSplitMerged(">query\n" + query + text.substr(at), lengths, ids);
   return true;
 }
 
@@ -796,6 +800,7 @@ inline Af3Export exportAf3(const Args& args) {
       if (!hasP && unpaired.size() == 1 && proteins.size() > 1) {
         const std::vector<std::string> held = colabFoldChains(unpaired[0], proteins);
         hasP = splitColabFoldA3m(unpaired, paired, held);
+        hasU = !unpaired.empty();
         spreadOverCopies(unpaired, held, proteins);
         spreadOverCopies(paired, held, proteins);
       }
