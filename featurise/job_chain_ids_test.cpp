@@ -55,5 +55,12 @@ int main() {
     catch (const Refusal& r) { why = r.what(); }
     assert(why.find("templates") != std::string::npos);
   }
+  // crosslink bridge ligands keep an empty ligandIds slot so chainIdsByAsym gives them a fresh unused id
+  Job xlJob = jobFromJson(open(R"({"protein": {"id": "C", "sequence": "KACDEFGHIK"}},)"
+                               R"({"protein": {"id": "B", "sequence": "KACDEFGHIK"}})"));
+  xlJob.entities.push_back(Entity{"crosslink", "DSSO: A1 - B1"});
+  Expanded xlEx = expandEntities(xlJob.entities);
+  std::vector<std::string> xlIds = chainIdsByAsym(xlEx);
+  assert(xlIds.size() == 3 && xlIds[0] == "C" && xlIds[1] == "B" && xlIds[2] == "A");
   std::cout << "job_chain_ids_test: ok\n";
 }
