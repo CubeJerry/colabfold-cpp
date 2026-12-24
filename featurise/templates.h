@@ -439,7 +439,9 @@ inline std::map<std::string, std::vector<std::pair<int, std::string>>> parseCifP
       if (cif_detail::isLoopTerminator(line)) break;
       cif_detail::splitFields(line, row);
       if (row.size() < columns.size()) continue;
-      int num = (int)cif_detail::parseInt(row[cn]);
+      const double raw = cif_detail::parseInt(row[cn]);
+      if (!std::isfinite(raw) || raw < 1 || raw > INT_MAX) continue;
+      const int num = (int)raw;
       std::string entity(row[ce]);
       if (!seen.insert({entity, num}).second) continue;
       std::string mon(row[cm]);
@@ -452,7 +454,9 @@ inline std::map<std::string, std::vector<std::pair<int, std::string>>> parseCifP
 
 inline TemplateStructure residuesFromCif(const std::string& text, const std::string* chain, const TemplatePolicy& policy = {}) {
   std::vector<CifAtom> atoms;
-  auto labelled = [](const CifAtom& a) { return std::isfinite(a.labelSeq) && std::floor(a.labelSeq) == a.labelSeq; };
+  auto labelled = [](const CifAtom& a) {
+    return std::isfinite(a.labelSeq) && std::floor(a.labelSeq) == a.labelSeq && std::fabs(a.labelSeq) < INT_MAX;
+  };
   std::vector<CifAtom> parsed = parseCifAtoms(text);
   // (AF3 counts unresolved residues only where the file lists its sequence; otherwise a chain's i-th residue is its number i.
   // Every residue the file lists counts, before the filter below: AlphaFold 3 reads an ACE cap as the chain's residue 0, 'X')
