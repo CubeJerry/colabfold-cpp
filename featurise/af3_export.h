@@ -577,23 +577,23 @@ inline void applyOutputResidueNumbering(Batch& batch, Expanded& request, const R
 inline std::string a3mQuery(const std::string& text) { return parseA3m(text.substr(0, text.find("\n>", text.find("\n>") + 1)), true).sequences[0]; }
 
 // ColabFold's complex A3M ("#<lengths>\t<copies>", the paired block, then from ">101" each chain's own rows, padded with
-// gaps) as that block and one alignment a chain. False, and nothing changed, for any other file
+// gaps) as that block and one alignment a chain. False, and nothing changed, for any other file. A file with no ">101"
+// block is the paired block alone, each chain's own alignment its query (ColabFold's unserialize_msa reads it so): read
+// as one unpaired text, each chain's rows were deduplicated apart and the pairing shifted (colabfold-a3m.js twin)
 inline bool splitColabFoldA3m(std::vector<std::string>& unpaired, std::vector<std::string>& paired, const std::vector<std::string>& proteins) {
-  const std::string& text = unpaired[0];
-  if (text.empty() || text[0] != '#') return false;
+  const size_t own = unpaired[0].find("\n>101\n");
+  const std::string text = own != std::string::npos || unpaired[0].empty() || unpaired[0].back() == '\n' ? unpaired[0] : unpaired[0] + "\n";
   const size_t header = text.find_first_not_of("#0123456789,\t");
-  if (header == std::string::npos || text.find("\n>101\t102") != header) return false;
-  // (paired rows alone, no chain's own: left whole, each chain's copies among them were dropped apart and the rows after them mispaired)
-  const size_t at = std::min(text.find("\n>101\n"), text.size());
+  if (text.empty() || text[0] != '#' || text.find("\n>101\t102") != header) return false;
+  const size_t at = own != std::string::npos ? own : text.size() - 1;
   const std::string query = a3mQuery(text);
   std::vector<int> lengths, ids;      // the chains that it covers (not the header's lengths, which a trimmed file may keep)
   for (size_t c = 0, columns = 0; c < proteins.size() && columns < query.size(); ++c) {
     lengths.push_back((int)proteins[c].size()); ids.push_back((int)c + 1);
     columns += proteins[c].size();
   }
-  paired = {text.substr(0, std::min(at + 1, text.size()))};
-  if (at == text.size()) unpaired.clear();      // (as --paired-a3m alone: a query row for each chain would be its profile)
-  else unpaired = chaiSplitMerged(">query\n" + query + text.substr(at), lengths, ids);
+  paired = {text.substr(0, at + 1)};
+  unpaired = chaiSplitMerged(">query\n" + query + text.substr(at), lengths, ids);
   return true;
 }
 
@@ -757,6 +757,7 @@ inline Af3Export exportAf3(const Args& args) {
   const std::vector<std::string> allChains = splitNonEmpty(sequence, ':');
   const auto ligandCodes = splitNonEmpty(args.option("ligands"), ',');
   const auto ligandSmiles = splitNonEmpty(args.option("smiles"), '|');
+  appendChainIds(out.chainIds, ligandCodes.size() + ligandSmiles.size());   // (after the job's own chains, as they are built)
   // Resolve the binder before search or chemistry, in the order we build the chains below. Both passes
   // standardise exactly this ligand, and the second uses the same output asym for the crop and mask.
   const std::string secondBinder = args.option("affinity-binder");
@@ -800,7 +801,6 @@ inline Af3Export exportAf3(const Args& args) {
       if (!hasP && unpaired.size() == 1 && proteins.size() > 1) {
         const std::vector<std::string> held = colabFoldChains(unpaired[0], proteins);
         hasP = splitColabFoldA3m(unpaired, paired, held);
-        hasU = !unpaired.empty();
         spreadOverCopies(unpaired, held, proteins);
         spreadOverCopies(paired, held, proteins);
       }

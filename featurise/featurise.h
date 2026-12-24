@@ -1115,6 +1115,10 @@ inline Batch featuriseProtein(const std::string& sequence, const FeaturiseOption
     std::string where = "bond " + std::to_string(i + 1);
     const BondEnd &f = o.bonds[i].from, &t = o.bonds[i].to;
     const int from = tokenOfEndpoint(f, where + " from"), to = tokenOfEndpoint(t, where + " to");
+    // openbind0: OpenFold3 drops a bond to a metal before tokenising, and its token bonds join atomised tokens alone
+    // (cleanup.py filter_fully_atomized_bonds) - so a declared bond to a metal atom is no token bond, as the residue it
+    // names stays one token (above). Kept, it collapsed a calcium-bonded Asp onto itself (featurise.js)
+    if (o.atomizedBackboneBonds == 2 && ((isLigandEnd(f) && !nonMetal(f)) || (isLigandEnd(t) && !nonMetal(t)))) continue;
     // Sequence inputs leave backbone links implicit only at adjacent model positions.
     // Project only their neural bond features; retain the complete o.bonds graph.
     if (o.annotated && (o.declaredBondFeature || o.declaredPolymerBonds == 1) &&
@@ -1138,9 +1142,6 @@ inline Batch featuriseProtein(const std::string& sequence, const FeaturiseOption
       throw std::runtime_error("RoseTTAFold3 cannot encode annotated link between two standard residue tokens (" + where + ")");
     bool added;
     if (fl && tl) added = false;
-    // (OpenBind-0 bonds atomised tokens alone, as OpenFold3 does. A residue bound to a metal stays one token, and with that bond on it
-    // the fold drew all its atoms onto one point)
-    else if ((fl || tl) && o.atomizedBackboneBonds == 2 && !isAtomizedPolymerEnd(fl ? t : f, true)) continue;
     else if (fl || tl) added = o.declaredPolymerBonds != 0 && isModifiedEnd(fl ? t : f);   // (AF3's own; a rule adds it both ways)
     else if (o.annotatedPolymerBonds && i < o.topologyCovalentBonds.size() && o.topologyCovalentBonds[i] &&
              (f.asym != t.asym || f.residue != t.residue) && from != to &&
