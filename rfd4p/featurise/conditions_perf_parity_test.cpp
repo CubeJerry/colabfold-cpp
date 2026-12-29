@@ -928,8 +928,8 @@ struct ChildResult {
 
 ChildResult spawnRefusal(const char* argv0, const char* which, int caseId) {
   ChildResult res;
-  const string idStr = std::to_string(caseId);
 #ifdef _WIN32
+  const string idStr = std::to_string(caseId);
   int pfd[2] = {-1, -1};
   require(_pipe(pfd, 4096, _O_BINARY) == 0, "_pipe failed");
   const int savedErr = _dup(2);
@@ -939,7 +939,7 @@ ChildResult spawnRefusal(const char* argv0, const char* which, int caseId) {
   _close(pfd[1]);
 
   const char* args[5] = {argv0, "__refuse_child", which, idStr.c_str(), nullptr};
-  res.exitCode = _spawnv(_P_WAIT, argv0, args);
+  res.exitCode = static_cast<int>(_spawnv(_P_WAIT, argv0, args));
 
   std::fflush(stderr);
   _dup2(savedErr, 2);
@@ -952,6 +952,9 @@ ChildResult spawnRefusal(const char* argv0, const char* which, int caseId) {
   }
   _close(pfd[0]);
 #else
+  (void)argv0;
+  std::fflush(stdout);
+  std::fflush(stderr);
   int pfd[2] = {-1, -1};
   require(pipe(pfd) == 0, "pipe failed");
   const pid_t pid = fork();
@@ -1184,8 +1187,7 @@ void testUnitAndEdgeCases(const char* argv0) {
       r.ann.ints["condition_index-group_1_token"] = given;
       auto o = r;
       rfd4p::conditions::Spec idxSpec = {
-          {"C_IDX", {{"false", {{"sel('A/*/[1-10]/*', )", "gA", true, 2}}}}}};
-      idxSpec[0].second[0].second[0].select = "sel('A/*/[1-10]/*')";
+          {"C_IDX", {{"false", {{"sel('A/*/[1-10]/*')", "gA", true, 2}}}}}};
       ref_cond::applyConditions(r, idxSpec, r.site.resId);
       rfd4p::conditions::applyConditions(o, idxSpec, o.site.resId);
       assertAtomArrayBitExact(r, o, "apply_sync_gt256_extremes");
